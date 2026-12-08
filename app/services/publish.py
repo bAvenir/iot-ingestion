@@ -66,8 +66,8 @@ def export_key(tenant_id: str, table: str, export_id: str) -> str:
     return f"{tenant_id}/{table}/{export_id}.json"
 
 
-def to_json(rows: list[dict]) -> bytes:
-    return json.dumps(rows, default=str).encode()
+def to_json(data: dict | list[dict]) -> bytes:
+    return json.dumps(data, default=str).encode()
 
 
 def publish_slice(
@@ -109,11 +109,7 @@ def publish_slice(
         "key": key,
     }
 
-    file = {
-        "metadata": metadata,
-        "rows": rows
-    }
-
+    file = {"metadata": metadata, "rows": rows}
 
     try:
         _storage().upload_file(get_settings().S3_BUCKET_PUBLISHED, key, to_json(file))
@@ -121,17 +117,4 @@ def publish_slice(
         logger.exception("export upload failed: %s", key)
         raise StorageUnavailable("storage unavailable") from None
 
-
-
-
-    return {
-        "table": table,
-        "tenant_id": tenant_id,
-        "device_id": device_id,
-        "from": start,
-        "to": end,
-        "limit": limit,
-        "count": len(rows),
-        "key": key,
-        "rows": rows,
-    }
+    return {**metadata, "rows": rows}

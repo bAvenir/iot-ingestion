@@ -1,7 +1,8 @@
 """M2/M4 — Iceberg table definitions and create-if-missing.
 
 bronze_raw: job_id, trace_id, received_at, event_time, tenant_id, device_id,
-source, pipeline_hint, schema_fp, payload (string). Partition day(received_at).
+source, pipeline_hint, schema_fp, payload (string), filename, content_type,
+size_bytes, s3_key, is_file. Partition day(received_at).
 dead_letter: job_id, received_at, reason, schema_fp, s3_key, payload.
 silver_*: schema DERIVED from a mapper's columns, never hardcoded.
 
@@ -56,8 +57,15 @@ BRONZE_RAW_SCHEMA = Schema(
     NestedField(7, "source", StringType(), required=True),
     # Optional: absent whenever a producer doesn't declare itself — the normal case.
     NestedField(8, "pipeline_hint", StringType(), required=False),
-    NestedField(9, "schema_fp", StringType(), required=True),
-    NestedField(10, "payload", StringType(), required=True),
+    # Both empty for a file from /upload: the content stays in S3 under s3_key.
+    NestedField(9, "schema_fp", StringType(), required=False),
+    NestedField(10, "payload", StringType(), required=False),
+    NestedField(11, "filename", StringType(), required=False),
+    NestedField(12, "content_type", StringType(), required=False),
+    NestedField(13, "size_bytes", IntegerType(), required=False),
+    NestedField(14, "s3_key", StringType(), required=False),
+    # NULL on rows written before /upload existed; treat as a reading.
+    NestedField(15, "is_file", BooleanType(), required=False),
 )
 
 
@@ -72,7 +80,7 @@ BRONZE_RAW_SPEC = PartitionSpec(
 
 
 def ensure_bronze_raw(catalog: Catalog) -> Table:
-    """Create the bronze.raw table if it doesn't exist. Idempotent."""
+    """Create bronze.raw if missing, and add any columns the schema has gained."""
     catalog.create_namespace_if_not_exists(BRONZE_NAMESPACE)
     table = catalog.create_table_if_not_exists(
         identifier=BRONZE_RAW,
@@ -80,6 +88,9 @@ def ensure_bronze_raw(catalog: Catalog) -> Table:
         partition_spec=BRONZE_RAW_SPEC,
         properties=METADATA_PROPERTIES,
     )
+
+    with table.update_schema() as update:
+        update.union_by_name(BRONZE_RAW_SCHEMA)
     logger.info("bronze table ready: %s", BRONZE_RAW)
     return table
 
@@ -159,7 +170,9 @@ def silver_schema(target_table: str, mappers: list[Mapper]) -> Schema:
     Mappers sharing a table must agree on each column's type and unit, or two
     vendors would silently land incompatible values in one column.
     """
-    measurements: dict[str, tuple[str, str, str]] = {}  # name -> (type, unit, mapper id)
+    measurements: dict[
+        str, tuple[str, str, str]
+    ] = {}  # name -> (type, unit, mapper id)
     for mapper in mappers:
         if mapper.target_table != target_table:
             continue
@@ -183,7 +196,12 @@ def silver_schema(target_table: str, mappers: list[Mapper]) -> Schema:
     # rejected row. Per-column `required` is enforced by validation, not here.
     for name in sorted(measurements):
         fields.append(
-            NestedField(len(fields) + 1, name, MAPPER_TYPES[measurements[name][0]], required=False)
+            NestedField(
+                len(fields) + 1,
+                name,
+                MAPPER_TYPES[measurements[name][0]],
+                required=False,
+            )
         )
     return Schema(*fields)
 

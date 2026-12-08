@@ -191,6 +191,10 @@ async def run(stop: asyncio.Event) -> None:
 
         dl_rows: list[dict] = []
         for row in rows.to_pylist():
+
+            if row.get("is_file"):
+                continue
+
             mapper = resolve(row, registry)
 
             if mapper is None:

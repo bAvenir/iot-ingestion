@@ -38,5 +38,9 @@ class UnknownTable(IngestionError):
     """No such silver table (HTTP 404)."""
 
 
+class QueueUnavailable(IngestionError):
+    """The job could not be put on the stream (HTTP 503)."""
+
+
 class StorageUnavailable(IngestionError):
     """Object storage could not be reached or refused the write (HTTP 503)."""

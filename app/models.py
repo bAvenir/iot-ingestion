@@ -55,10 +55,14 @@ class JobDescriptor(BaseModel):
     stage: Literal["bronze", "silver", "publish"]
     tenant_id: str
     device_id: str
+    is_file: bool = False
     received_at: datetime
     payload: Payload
 
     pipeline_hint: str | None = None
+    # set by /upload only; a reading from /ingest has neither
+    filename: str | None = None
+    content_type: str | None = None
     parent_job_id: str | None = None
     attempt: int = Field(default=1, ge=1)
 

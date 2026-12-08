@@ -63,6 +63,27 @@ REASON_APPEND_FAILED = "append_failed"
 CLAIM_MIN_IDLE_MS = 60_000
 
 
+def to_file_row(descriptor: JobDescriptor) -> dict:
+    """One bronze.raw row for an uploaded file. The content stays in S3."""
+    return {
+        "job_id": descriptor.job_id,
+        "trace_id": descriptor.trace_id,
+        "received_at": descriptor.received_at,
+        "event_time": descriptor.received_at,
+        "tenant_id": descriptor.tenant_id,
+        "device_id": descriptor.device_id,
+        "source": SOURCE_HTTP,
+        "pipeline_hint": None,
+        "schema_fp": None,
+        "payload": None,
+        "filename": descriptor.filename,
+        "content_type": descriptor.content_type,
+        "size_bytes": descriptor.payload.size_bytes,
+        "s3_key": descriptor.payload.s3_key,
+        "is_file": True,
+    }
+
+
 def extract_event_time(payload: dict, fallback: datetime) -> datetime:
     """Pull the producer's event time out of a parsed payload.
 
@@ -257,6 +278,9 @@ async def run(stop: asyncio.Event) -> None:
         rows: list[tuple[str, dict]] = []
         descriptors = dict(batch)
         for entry_id, descriptor in batch:
+            if descriptor.is_file:
+                rows.append((entry_id, to_file_row(descriptor)))
+                continue
             try:
                 if descriptor.payload.mode == "reference":
                     raw = await asyncio.to_thread(
@@ -265,6 +289,7 @@ async def run(stop: asyncio.Event) -> None:
                         descriptor.payload.s3_key,
                     )
                     payload = raw.decode("utf-8")
+
                 else:
                     payload = descriptor.payload.data
                     raw = descriptor.payload.data.encode()

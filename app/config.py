@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     S3_BUCKET_LANDING: str
     S3_BUCKET_WAREHOUSE: str
     S3_BUCKET_PUBLISHED: str
+    S3_BUCKET_DOCUMENTS: str
 
     INLINE_PAYLOAD_MAX_BYTES: int = 65536
     BRONZE_BATCH_SIZE: int = 100
